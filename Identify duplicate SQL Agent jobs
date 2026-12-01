@@ -1,0 +1,44 @@
+USE msdb;
+GO
+
+;WITH JobSignatures AS
+(
+    SELECT
+        j.job_id,
+        j.name AS JobName,
+        j.enabled,
+        COUNT(s.step_id) AS StepCount,
+        HASHBYTES
+        (
+            'SHA2_256',
+            STRING_AGG
+            (
+                CAST(
+                    CONCAT(
+                        s.step_id, '|',
+                        s.subsystem, '|',
+                        s.database_name, '|',
+                        s.command
+                    ) AS NVARCHAR(MAX)
+                ),
+                CHAR(10)
+            ) WITHIN GROUP (ORDER BY s.step_id)
+        ) AS JobSignature
+    FROM dbo.sysjobs j
+    INNER JOIN dbo.sysjobsteps s
+        ON j.job_id = s.job_id
+    GROUP BY j.job_id, j.name, j.enabled
+)
+SELECT
+    @@SERVERNAME AS ServerName,
+    A.JobName AS Job1,
+    B.JobName AS Job2,
+    A.enabled AS Job1Enabled,
+    B.enabled AS Job2Enabled,
+    A.StepCount,
+    'Potential Duplicate Job' AS Finding
+FROM JobSignatures A
+INNER JOIN JobSignatures B
+    ON A.JobSignature = B.JobSignature
+    AND A.job_id < B.job_id
+ORDER BY A.JobName;
