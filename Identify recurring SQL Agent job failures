@@ -1,0 +1,24 @@
+USE msdb;
+GO
+
+DECLARE @Days INT = 30;
+
+SELECT
+    @@SERVERNAME AS ServerName,
+    j.name AS JobName,
+    j.enabled AS JobEnabled,
+    COUNT(*) AS FailureCount,
+    MIN(msdb.dbo.agent_datetime(
+        h.run_date, h.run_time)) AS FirstFailure,
+    MAX(msdb.dbo.agent_datetime(
+        h.run_date, h.run_time)) AS LatestFailure
+FROM dbo.sysjobs j
+INNER JOIN dbo.sysjobhistory h
+    ON j.job_id = h.job_id
+WHERE h.run_status = 0
+    AND h.step_id = 0
+    AND h.run_date >= CONVERT(
+        INT, CONVERT(CHAR(8),
+        DATEADD(DAY, -@Days, GETDATE()), 112))
+GROUP BY j.name, j.enabled
+ORDER BY FailureCount DESC;
